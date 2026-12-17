@@ -1,24 +1,48 @@
+import os
 import pandas as pd
 import streamlit as st
-import matplotlib.pyplot as plt
 
-st.title("abdullah alshehri")          
+st.set_page_config(page_title="Abdullah - Orders & Deliveries Dashboard", layout="wide")
+st.title("Orders & Deliveries Dashboard — Abdullah")
 
-df = pd.read_csv("orders.csv")
-df["revenue"] = df["quantity"] * df["unit_price"]
+csv_file = (
+    "orders.csv"
+    if os.path.exists("orders.csv")
+    else ("deliveries.csv" if os.path.exists("deliveries.csv") else None)
+)
 
-# Section A: the city filter
-city = st.sidebar.selectbox("City", ["All", "Riyadh", "Jeddah", "Dammam"], index=0)
-view = df if city == "All" else df[df["city"] == city]
+if csv_file is None:
+    st.error("Could not find orders.csv or deliveries.csv next to app.py.")
+    st.stop()
 
-# Section B: the metrics
-c1, c2 = st.columns(2)
-c1.metric("Orders", len(view))
-c2.metric("Revenue (SAR)", f"{view['revenue'].sum():,.0f}")
+df = pd.read_csv(csv_file)
 
-st.subheader("Revenue by product")
-top = view.groupby("product")["revenue"].sum().sort_values()
-fig, ax = plt.subplots()
-ax.barh(top.index, top.values)
-ax.set_xlabel("Revenue (SAR)")
-st.pyplot(fig)
+st.subheader("Dataset Overview")
+col1, col2, col3 = st.columns(3)
+col1.metric("Rows", len(df))
+col2.metric("Columns", len(df.columns))
+col3.metric("Missing Values", int(df.isna().sum().sum()))
+
+cat_cols = df.select_dtypes(include=["object", "category", "string"]).columns.tolist()
+filtered_df = df.copy()
+
+if cat_cols:
+    selected_col = st.selectbox("Filter by column", ["All"] + cat_cols)
+    if selected_col != "All":
+        unique_vals = ["All"] + sorted(
+            filtered_df[selected_col].dropna().astype(str).unique().tolist()
+        )
+        selected_val = st.selectbox(f"Select value from {selected_col}", unique_vals)
+        if selected_val != "All":
+            filtered_df = filtered_df[
+                filtered_df[selected_col].astype(str) == selected_val
+            ]
+
+st.subheader("Data Table")
+st.dataframe(filtered_df, use_container_width=True)
+
+num_cols = filtered_df.select_dtypes(include=["number"]).columns.tolist()
+if num_cols:
+    selected_num = st.selectbox("Select numeric column for chart", num_cols)
+    st.subheader(f"Chart: {selected_num}")
+    st.bar_chart(filtered_df[selected_num])
